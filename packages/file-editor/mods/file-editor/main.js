@@ -56,7 +56,8 @@ import * as vim from "./vim.js";
 const VIM_STORE = "file-editor.vim";
 const VIM_KEYS = { backspace: "backspace", delete: "delete", tab: "tab", left: "left", right: "right", "ctrl-d": "ctrl-d", "ctrl-u": "ctrl-u", "ctrl-r": "ctrl-r" };
 const vimAction = k => `fe_vim_${k.replace("-", "_")}`;
-const vimOn = () => localStorage.getItem(VIM_STORE) !== "off";
+// Off where there is no store to read it from (the unit tests).
+const vimOn = () => typeof localStorage?.getItem === "function" && localStorage.getItem(VIM_STORE) !== "off";
 let vimBound = false;
 import { scanMarkdownImages } from "./markdown-images.mjs";
 import { closeMedia, mediaFor, prepareMedia, retryMedia } from "./markdown-media.js";
