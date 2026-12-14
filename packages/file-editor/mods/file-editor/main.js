@@ -46,6 +46,7 @@ import * as fieldKeys from "./fieldkeys.js";
 import * as previews from "./preview.js";
 import * as mediaZoom from "./media-zoom.mjs";
 import { formatShortcut } from "./shortcut.js";
+import { linesOf, offerAnswer } from "./answer.js";
 import { scanMarkdownImages } from "./markdown-images.mjs";
 import { closeMedia, mediaFor, prepareMedia, retryMedia } from "./markdown-media.js";
 
@@ -1766,6 +1767,7 @@ export default class FileEditor extends View {
       if (!this.docs.includes(d) || !d.preview) return;
       d.place = s?.range ? { start: original(s.range.start), end: original(s.range.end) } : null;
       d.picked = s?.text ?? "";
+      if (s?.text && s.position) offerAnswer({ tab: this.tab, text: s.text, path: d.path, lines: d.place && linesOf(d.text, d.place.start, d.place.end), lang: null, at: s.position });
     });
     if (d.side.find.open && this.shown(d)) for (const mark of d.side.find.highlights?.get(start) ?? []) {
       const color = mark.active ? tint(t.ansi3, "66") : t.selection;
@@ -2136,6 +2138,19 @@ export default class FileEditor extends View {
 
   // Herdr does the native hit test and places the caret, including on wrapped
   // lines. Read it after the mouse dispatch instead of guessing from pixels.
+  // A drag that left text selected: herdr-chat's Answer button where it ended (answer.js).
+  answer(d, e, cx) {
+    const at = { x: e.position.x, y: e.position.y };
+    cx.spawn(async cx => {
+      await step(cx);
+      if (!this.docs.includes(d) || !this.shown(d) || d.preview || !d.state) return;
+      const r = d.state.selected_range();
+      if (r.start === r.end) return;
+      const ext = d.name.includes(".") ? d.name.split(".").pop().toLowerCase() : "txt";
+      offerAnswer({ tab: this.tab, text: d.text.slice(r.start, r.end), path: d.path, lines: linesOf(d.text, r.start, r.end), lang: ext, at });
+    });
+  }
+
   sourceLink(d, e, cx) {
     const press = this.linkPress;
     this.linkPress = null;
@@ -2333,7 +2348,7 @@ export default class FileEditor extends View {
               .on_mouse_down("left", e => {
                 this.linkPress = linkModifier(e) && e.click_count === 1 ? { doc: d, x: e.position.x, y: e.position.y } : null;
               })
-              .on_mouse_up("left", (e, cx) => this.sourceLink(d, e, cx))
+              .on_mouse_up("left", (e, cx) => { this.sourceLink(d, e, cx); this.answer(d, e, cx); })
               .child(Editor.new(d.state).font_family(settings().font_family).text_size(textSize()).flex_1().min_h(0)))
             .when(d.head !== null, el => el.child(this.ruler(t, d))))
       .when(Boolean(d), el => el.child(this.statusBar(t, d.of ?? d, d.n)))
