@@ -47,6 +47,17 @@ import * as previews from "./preview.js";
 import * as mediaZoom from "./media-zoom.mjs";
 import { formatShortcut } from "./shortcut.js";
 import { linesOf, offerAnswer } from "./answer.js";
+import * as vim from "./vim.js";
+
+// Vim mode (vim.js, the same file as herdr-chat's composer): on unless turned off with
+// `file-editor.vim` (the palette's "Editor: Toggle Vim Mode"). The text column says
+// FileEditorVim in normal and visual mode, where the keys the editor binds itself (Backspace,
+// Delete, Tab, ←, →, Ctrl+D/U/R) are Vim's; every other key comes to `typed()` first.
+const VIM_STORE = "file-editor.vim";
+const VIM_KEYS = { backspace: "backspace", delete: "delete", tab: "tab", left: "left", right: "right", "ctrl-d": "ctrl-d", "ctrl-u": "ctrl-u", "ctrl-r": "ctrl-r" };
+const vimAction = k => `fe_vim_${k.replace("-", "_")}`;
+const vimOn = () => localStorage.getItem(VIM_STORE) !== "off";
+let vimBound = false;
 import { scanMarkdownImages } from "./markdown-images.mjs";
 import { closeMedia, mediaFor, prepareMedia, retryMedia } from "./markdown-media.js";
 
@@ -157,6 +168,13 @@ function hint(text, command) {
 
 export default class FileEditor extends View {
   init(_props, cx) {
+    if (!vimBound) {
+      vimBound = true;
+      try {
+        cx.bind_keys(Object.keys(VIM_KEYS).map(k => ({ keystroke: k, action: vimAction(k), context: "FileEditorVim > Input" })));
+        cx.bind_keys(["FileEditorVim > Input", "FileEditorVimInsert > Input"].map(context => ({ keystroke: "ctrl-[", action: "fe_vim_esc", context })));
+      } catch (e) { console.log(`${MOD}: Vim keys: ${e}`); }
+    }
     const menu = props()?.tabMenu;
     if (menu) {
       this.menu = menu;
@@ -1318,7 +1336,15 @@ export default class FileEditor extends View {
     if (name === "page-next" || name === "page-prev") return this.previewPage(d, name === "page-next" ? 1 : -1, cx);
     if (name === "find-next") return this.step(1);
     if (name === "find-prev") return this.step(-1);
+    if (name === "vim") {
+      localStorage.setItem(VIM_STORE, vimOn() ? "off" : "on");
+      for (const doc of this.docs) doc.vim = null;
+      notify({ title: vimOn() ? "Vim mode on" : "Vim mode off", body: vimOn() ? "Esc for normal mode, i to type" : undefined, level: "info" });
+      return;
+    }
     if (name === "escape") {
+      // Esc in Vim's insert or visual mode goes to normal mode first.
+      if (this.vimFor(d) && d.vim && d.vim.mode !== "normal" && !f.open) return void this.vimPress(d, "esc", cx);
       if (this.mediaDrag) {
         const { doc, panX, panY } = this.mediaDrag;
         this.mediaDrag = null;
@@ -2060,6 +2086,7 @@ export default class FileEditor extends View {
   statusBar(t, d, n = d.n) {
     const info = d.info, media = d.media, stats = d.stats;
     const items = [];
+    if (this.vimFor(d)) items.push([vim.label(d.vim ?? vim.create("normal")), "Vim mode (palette: Editor: Toggle Vim Mode)"]);
     if (info) items.push([previews.fileSize(info.size), `${info.size.toLocaleString()} bytes on disk`]);
     else if (d.infoError || d.error || d.mediaError || d.notice === "gone") items.push(["Size unavailable"]);
     if (stats) {
@@ -2127,7 +2154,44 @@ export default class FileEditor extends View {
 
   // A key went down in the text of `d` and no binding took it: it is about to be typed. Over a
   // selection, a character that opens a pair wraps the selection instead (edit.js).
+  // ---- Vim mode ----------------------------------------------------------------------
+
+  // Vim applies to an editable text with the keyboard: not a preview, a read-only file or the find bar.
+  vimFor(d) {
+    return vimOn() && d?.state && !d.readonly && !d.preview && !d.side?.find?.focused;
+  }
+
+  // One key for vim.js, its edit and selection put in the editor.
+  vimPress(d, key, cx) {
+    d.vim ??= vim.create("normal");
+    const text = d.state.value();
+    const r = vim.press(d.vim, text, d.state.selected_range(), key);
+    d.vim = r.state;
+    if (r.text !== text) {
+      const change = vim.diff(text, r.text);
+      d.state.set_selected_range({ start: change.start, end: change.end });
+      d.state.replace(change.insert);
+    }
+    if (r.handled) d.state.set_selected_range(r.sel);
+    cx.notify();
+    return r;
+  }
+
+  // A key on the text: true when Vim took it (normal and visual mode take every key they know).
+  vimKey(d, e, cx) {
+    if (!this.vimFor(d)) return false;
+    const key = vim.keyOf(e);
+    if (!key) return false;
+    d.vim ??= vim.create("normal");
+    if (key === "esc") return this.vimPress(d, "esc", cx).action !== "escape";
+    if (d.vim.mode === "insert") return false;
+    if (!this.vimPress(d, key, cx).handled) return false;
+    cx.stop_propagation();
+    return true;
+  }
+
   typed(d, e, cx) {
+    if (this.vimKey(d, e, cx)) return;
     const m = e.modifiers ?? {}, ch = e.key_char;
     if (!ch || ch.length !== 1 || m.control || m.alt || m.platform || m.function) return;
     if (!d.state || d.readonly || d.preview || d.side.find.focused) return;
@@ -2353,6 +2417,12 @@ export default class FileEditor extends View {
             .child(div().w_full().max_w(820).child(this.page(t, d)))
         : h_flex().flex_1().min_h(0).items_stretch()
             .child(v_flex().id(`fe-text-${d.n}`).flex_1().min_w(0).min_h(0).on_key_down((e, cx) => this.typed(d, e, cx))
+              .when(this.vimFor(d), el => {
+                el = el.key_context(d.vim?.mode === "insert" ? "FileEditorVimInsert" : "FileEditorVim")
+                  .on_action("fe_vim_esc", (_e, cx) => { this.vimPress(d, "esc", cx); });
+                for (const [k, key] of Object.entries(VIM_KEYS)) el = el.on_action(vimAction(k), (_e, cx) => { if (d.vim?.mode !== "insert") this.vimPress(d, key, cx); });
+                return el;
+              })
               .on_mouse_down("left", e => {
                 this.linkPress = linkModifier(e) && e.click_count === 1 ? { doc: d, x: e.position.x, y: e.position.y } : null;
               })

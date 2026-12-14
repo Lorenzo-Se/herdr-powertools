@@ -68,6 +68,12 @@
       "command": "file-editor.reveal",
       "group": "Editor",
       "words": "show locate explorer tree"
+    },
+    {
+      "title": "Editor: Toggle Vim Mode",
+      "command": "file-editor.vim",
+      "group": "Editor",
+      "words": "vim modal normal insert visual keys"
     }
   ]
 }
