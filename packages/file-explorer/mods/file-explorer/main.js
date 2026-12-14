@@ -146,7 +146,7 @@ function location() {
   const pane = f?.pane ? panes().find(p => p.pane === f.pane) : null;
   if (pane?.mod && held.has(pane.tab)) return held.get(pane.tab);
   const on = f?.pane === null ? (f.terminal?.includes("/") ? f.terminal.split("/")[0] : null) : space?.machine ?? null;
-  const at = { cwd: pane?.cwd || f?.cwd || terminalFolder(space, pane?.tab ?? f?.tab) || labeledFolder(space, pane?.tab ?? f?.tab) || space?.folder, on, space: space?.id };
+  const at = { cwd: pane?.cwd || (pane?.mod ? null : f?.cwd) || terminalFolder(space, pane?.tab ?? f?.tab) || labeledFolder(space, pane?.tab ?? f?.tab) || space?.folder, on, space: space?.id };
   if (pane && !pane.mod) held.set(pane.tab, at);
   return at;
 }
