@@ -30,9 +30,10 @@ export function linesOf(text, start, end) {
 /**
  * Opens the Answer button at `at` (window pixels) for `text` from `path`.
  * `lang`: the editor's language for a code block in the message, null for plain text (a preview).
+ * Returns whether the button opened.
  */
 export async function offerAnswer({ tab, text, path, lines, lang, at }) {
-  if (!text?.trim() || !at || !(await chatQuoteInstalled())) return;
+  if (!text?.trim() || !at || !(await chatQuoteInstalled())) return false;
   const space = spaces().find((s) => (s.tabs ?? []).some((x) => x.id === tab))?.id ?? null;
   if (popup) closeOverlay(popup);
   popup = openOverlay({
@@ -40,4 +41,5 @@ export async function offerAnswer({ tab, text, path, lines, lang, at }) {
     at: { x: Math.max(0, at.x - 46), y: Math.max(0, at.y - 38) },
     props: { space, text, from: label(path, lines), lang: lang ?? null },
   });
+  return true;
 }

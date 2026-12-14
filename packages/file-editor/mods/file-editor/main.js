@@ -2147,7 +2147,15 @@ export default class FileEditor extends View {
       const r = d.state.selected_range();
       if (r.start === r.end) return;
       const ext = d.name.includes(".") ? d.name.split(".").pop().toLowerCase() : "txt";
-      offerAnswer({ tab: this.tab, text: d.text.slice(r.start, r.end), path: d.path, lines: linesOf(d.text, r.start, r.end), lang: ext, at });
+      if (!(await offerAnswer({ tab: this.tab, text: d.text.slice(r.start, r.end), path: d.path, lines: linesOf(d.text, r.start, r.end), lang: ext, at }))) return;
+      // The popup takes the keyboard, and the text shows its selection only while it has it:
+      // give it back once the popup is up (the button still takes a click; Esc then goes here).
+      for (let i = 0; i < 3; i++) {
+        await cx.sleep(40);
+        if (!this.docs.includes(d) || !d.state) return;
+        d.state.focus();
+      }
+      cx.notify();
     });
   }
 
