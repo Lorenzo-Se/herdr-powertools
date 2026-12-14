@@ -23,7 +23,7 @@
 // last replace), and for the panel's own keys: list, tab, back-tab, older, newer.
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, ScrollHandle } from "gpui-base";
-import { spaces, panes, focused, exec, theme, settings, props, openOverlay, notify, nextCommand, run, shared, setShared, home, checking, layout } from "herdr";
+import { spaces, panes, terminals, focused, exec, theme, settings, props, openOverlay, notify, nextCommand, run, shared, setShared, home, checking, layout } from "herdr";
 import Menu from "./menu.js";
 import Confirm from "./confirm.js";
 import * as search from "./search.js";
@@ -95,6 +95,15 @@ function inSheet() {
     return null;
   };
   return walk(layout(), false) === true;
+}
+
+// A tab with no terminal pane in it (a chat: herdr-chat's host terminal is hidden) works in the
+// folder of the terminal labeled for it (herdr.tab, else herdr.space), else of the space's
+// workspace dock (dock.space).
+function labeledFolder(space, tab) {
+  const live = terminals().filter((t) => t.state === "live" && t.cwd && t.labels);
+  return (live.find((t) => tab && t.labels["herdr.tab"] === tab) ?? live.find((t) => space && t.labels["herdr.space"] === space.id)
+    ?? live.find((t) => space && t.labels["dock.space"] === space.id))?.cwd ?? null;
 }
 
 export default class ProjectSearch extends View {
@@ -260,7 +269,7 @@ export default class ProjectSearch extends View {
     if (pane) this.held.set(tab, pane.pane);
     const last = terminals.find((p) => p.pane === this.held.get(tab));
     const first = terminals.find((p) => p.cwd);
-    return { cwd: pane?.cwd || (pane && f.cwd) || last?.cwd || first?.cwd || space?.folder || null, on: space?.machine ?? null };
+    return { cwd: pane?.cwd || (pane && f.cwd) || last?.cwd || first?.cwd || labeledFolder(space, tab) || space?.folder || null, on: space?.machine ?? null };
   }
 
   // The top folder of the repository `cwd` is in, or null. Spelled as `cwd` is, where it can

@@ -17,7 +17,7 @@
 
 import { View, div, svg, PathBuilder } from "gpui-kit";
 import { v_flex, h_flex, TextareaState, Textarea, InputState, Input, Scrollbar, v_virtual_list, VirtualListScrollHandle } from "gpui-base";
-import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, props, openOverlay, nextCommand, run, shared, setShared, layout, checking, window as app } from "herdr";
+import { spaces, panes, terminals, focused, exec, readTextFile, watchFolder, theme, settings, props, openOverlay, nextCommand, run, shared, setShared, layout, checking, window as app } from "herdr";
 import Menu, { any, height } from "./menu.js";
 import Naming from "./naming.js";
 import BranchPicker, { missingUpstreamBadge } from "./review-base.js";
@@ -101,12 +101,20 @@ const branchPill = (p) => p.kind === "head" || p.kind === "remote";
 // focused) it is the tab's first terminal's, else the space's first terminal's. The space's
 // `folder` is the last resort: it is where the space was made, often another project.
 const held = new Map();
+// A tab with no terminal pane in it (a chat: herdr-chat's host terminal is hidden) works in the
+// folder of the terminal labeled for it (herdr.tab, else herdr.space), else of the space's
+// workspace dock (dock.space).
+function labeledFolder(space, tab) {
+  const live = terminals().filter((t) => t.state === "live" && t.cwd && t.labels);
+  return (live.find((t) => tab && t.labels["herdr.tab"] === tab) ?? live.find((t) => space && t.labels["herdr.space"] === space.id)
+    ?? live.find((t) => space && t.labels["dock.space"] === space.id))?.cwd ?? null;
+}
 function location() {
   const space = spaces().find((s) => s.active), f = focused();
   const pane = f?.pane ? panes().find((p) => p.pane === f.pane) : null;
   if (pane?.mod && held.has(pane.tab)) return held.get(pane.tab);
   const on = f?.pane === null ? (f.terminal?.includes("/") ? f.terminal.split("/")[0] : null) : space?.machine ?? null;
-  const at = { cwd: pane?.cwd || f?.cwd || terminalFolder(space, pane?.tab ?? f?.tab) || space?.folder, on };
+  const at = { cwd: pane?.cwd || f?.cwd || terminalFolder(space, pane?.tab ?? f?.tab) || labeledFolder(space, pane?.tab ?? f?.tab) || space?.folder, on };
   if (pane && !pane.mod) held.set(pane.tab, at);
   return at;
 }

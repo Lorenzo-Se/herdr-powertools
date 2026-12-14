@@ -23,7 +23,7 @@
 // keys and passes nothing on, so they come as commands; Enter is the field's own `submit`.
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, ScrollHandle } from "gpui-base";
-import { spaces, panes, focused, theme, props, closeOverlay, run, shared, setShared, nextCommand, checking } from "herdr";
+import { spaces, panes, terminals, focused, theme, props, closeOverlay, run, shared, setShared, nextCommand, checking } from "herdr";
 import * as match from "./match.js";
 import * as ops from "./ops.js";
 import * as fieldKeys from "./fieldkeys.js";
@@ -43,6 +43,15 @@ const queryKey = (q) => q.terms.join(" ");
 // A space as one that is not dropped: a name is drawn in pieces, and a piece would lose the
 // spaces at its ends.
 const hard = (text) => text.replace(/ /g, " ");
+
+// A tab with no terminal pane in it (a chat: herdr-chat's host terminal is hidden) works in the
+// folder of the terminal labeled for it (herdr.tab, else herdr.space), else of the space's
+// workspace dock (dock.space).
+function labeledFolder(space, tab) {
+  const live = terminals().filter((t) => t.state === "live" && t.cwd && t.labels);
+  return (live.find((t) => tab && t.labels["herdr.tab"] === tab) ?? live.find((t) => space && t.labels["herdr.space"] === space.id)
+    ?? live.find((t) => space && t.labels["dock.space"] === space.id))?.cwd ?? null;
+}
 
 export default class GoToFile extends View {
   init(_props, cx) {
@@ -96,7 +105,7 @@ export default class GoToFile extends View {
       cwd = around?.cwd ?? (file ? file.slice(0, file.lastIndexOf("/")) || "/" : terminals[0]?.cwd ?? null);
     }
     if (this.pin) return { tab, pane: f?.pane ?? null, ...this.pin, file: null };
-    return { tab, pane: f?.pane ?? null, cwd: cwd || space?.folder || null, on, file };
+    return { tab, pane: f?.pane ?? null, cwd: cwd || labeledFolder(space, tab) || space?.folder || null, on, file };
   }
 
   load(cx) {

@@ -19,7 +19,7 @@
 // Modified from Herdr's `files` mod (version 0.1.16, Apache-2.0): see NOTICE at the repository root.
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
-import { spaces, panes, focused, exec, watchFolder, pickFiles, theme, settings, window, props, layout, openOverlay, notify, nextCommand, keys, checking, run, shared, setShared } from "herdr";
+import { spaces, panes, terminals, focused, exec, watchFolder, pickFiles, theme, settings, window, props, layout, openOverlay, notify, nextCommand, keys, checking, run, shared, setShared } from "herdr";
 import Menu, { any } from "./menu.js";
 import Naming from "./naming.js";
 import Confirm, { askToDelete } from "./confirm.js";
@@ -129,6 +129,14 @@ const undoKey = () => keyOf(`${MOD}.undo`);
 // first terminal's, else the space's first terminal's. The space's `folder` is the last
 // resort: it is where the space was made, often another project.
 const held = new Map();
+// A tab with no terminal pane in it (a chat: herdr-chat's host terminal is hidden) works in the
+// folder of the terminal labeled for it (herdr.tab, else herdr.space), else of the space's
+// workspace dock (dock.space).
+function labeledFolder(space, tab) {
+  const live = terminals().filter(t => t.state === "live" && t.cwd && t.labels);
+  return (live.find(t => tab && t.labels["herdr.tab"] === tab) ?? live.find(t => space && t.labels["herdr.space"] === space.id)
+    ?? live.find(t => space && t.labels["dock.space"] === space.id))?.cwd ?? null;
+}
 function terminalFolder(space, tab) {
   const all = panes().filter(p => p.terminal && p.cwd), tabs = new Set((space?.tabs ?? []).map(t => t.id));
   return (all.find(p => p.tab === tab) ?? all.find(p => tabs.has(p.tab)))?.cwd ?? null;
@@ -138,7 +146,7 @@ function location() {
   const pane = f?.pane ? panes().find(p => p.pane === f.pane) : null;
   if (pane?.mod && held.has(pane.tab)) return held.get(pane.tab);
   const on = f?.pane === null ? (f.terminal?.includes("/") ? f.terminal.split("/")[0] : null) : space?.machine ?? null;
-  const at = { cwd: pane?.cwd || f?.cwd || terminalFolder(space, pane?.tab ?? f?.tab) || space?.folder, on, space: space?.id };
+  const at = { cwd: pane?.cwd || f?.cwd || terminalFolder(space, pane?.tab ?? f?.tab) || labeledFolder(space, pane?.tab ?? f?.tab) || space?.folder, on, space: space?.id };
   if (pane && !pane.mod) held.set(pane.tab, at);
   return at;
 }
